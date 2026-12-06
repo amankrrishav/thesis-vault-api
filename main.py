@@ -26,7 +26,7 @@ class StoredEntry(Entry):
 
 
 next_id = 1
-entries_list = []
+entries_list: list[StoredEntry] = []
 app = FastAPI(title="Thesis Vault API")
 
 
