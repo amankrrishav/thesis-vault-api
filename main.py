@@ -1,7 +1,7 @@
 from enum import StrEnum
 
 from fastapi import FastAPI, Path, Query
-from pydantic import BaseModel, AfterValidator
+from pydantic import BaseModel, AfterValidator, Field
 from typing import Annotated
 
 
@@ -13,11 +13,11 @@ class Status(StrEnum):
 
 
 class Entry(BaseModel):
-    symbol: str
-    thesis: str
-    risks: str | None = None
+    symbol: Annotated[str, Field(description="Symbol for a Stock.",min_length=1,max_length=20)]
+    thesis: Annotated[str , Field(title="Thesis",description="Whats your thesis on this Stock ?",min_length=1)]
+    risks: Annotated[str | None, Field(default=None,description="Risks of this Stock !",min_length=1)]
     category_id: int | None = None
-    buy_below: float | None = None
+    buy_below: Annotated[float | None, Field(default=None,description="The price must be greater than 0.",gt=0)]
     status: Status
 
 
@@ -101,5 +101,6 @@ def get_entry(entry_id: Annotated[
     for entry in entries_list:
         if entry.id == entry_id:
             return entry
-        # known gap: a missing id returns null with a 200; a real 404 comes withhandling err page 
-            return None
+    # known gap: a missing id returns null with a 200; a real 404 comes withhandling err page 
+    return None
+    
