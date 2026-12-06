@@ -1,6 +1,6 @@
 from enum import StrEnum
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Path, Query
 from pydantic import BaseModel, AfterValidator
 from typing import Annotated
 
@@ -88,3 +88,18 @@ def get_entries(
             if term in entry.symbol.lower() or term in entry.thesis.lower()
         ]
     return entries_list 
+
+
+@app.get("/entries/{entry_id}")
+def get_entry(entry_id: Annotated[
+    int,
+    Path(
+        title="Entry ID.",
+        ge=1,
+    ),
+]):
+    for entry in entries_list:
+        if entry.id == entry_id:
+            return entry
+        # known gap: a missing id returns null with a 200; a real 404 comes withhandling err page 
+            return None
