@@ -1,6 +1,6 @@
 from enum import StrEnum
 
-from fastapi import FastAPI, Path, Query
+from fastapi import FastAPI, Path, Query, Body
 from pydantic import BaseModel, AfterValidator
 from typing import Annotated
 
@@ -103,3 +103,20 @@ def get_entry(entry_id: Annotated[
             return entry
         # known gap: a missing id returns null with a 200; a real 404 comes withhandling err page 
             return None
+
+
+# throw-away route
+@app.put("/entries/{entry_id}")
+def multi_p(entry_id: Annotated[
+    int,
+    Path(
+        ge=1,
+    )],
+    entry: Annotated[
+        Entry,
+        Body()
+    ],
+    q:  str | None = None 
+):
+   
+    return {"entry_id": entry_id, "entry": entry, "q": q}
