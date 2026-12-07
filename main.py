@@ -1,6 +1,6 @@
 from enum import StrEnum
 
-from fastapi import FastAPI, Path, Query
+from fastapi import FastAPI, Path, Query, status
 from pydantic import BaseModel, AfterValidator, Field
 from typing import Annotated
 
@@ -36,7 +36,7 @@ def read_root():
 
 
 # post creates something, that's why it needs a status_code
-@app.post("/entries", status_code=201)
+@app.post("/entries", status_code=status.HTTP_201_CREATED)
 def create_entry(entry: Entry) -> StoredEntry:
     global next_id
     data = entry.model_dump()
@@ -102,5 +102,4 @@ def get_entry(entry_id: Annotated[
         if entry.id == entry_id:
             return entry
     # known gap: a missing id returns null with a 200; a real 404 comes withhandling err page 
-    return None
-    
+    return None  
