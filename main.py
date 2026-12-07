@@ -14,8 +14,8 @@ class Status(StrEnum):
 
 class Entry(BaseModel):
     symbol: Annotated[str, Field(description="Symbol for a Stock.",min_length=1,max_length=20)]
-    thesis: Annotated[str , Field(title="Thesis",description="Whats your thesis on this Stock ?",min_length=1)]
-    risks: Annotated[str | None, Field(default=None,description="Risks of this Stock !",min_length=1)]
+    thesis: Annotated[str , Field(title="Thesis",description="Whats your thesis on this Stock ?",min_length=10)]
+    risks: Annotated[str | None, Field(default=None,description="Risks of this Stock !",min_length=4)]
     category_id: int | None = None
     buy_below: Annotated[float | None, Field(default=None,description="The price must be greater than 0.",gt=0)]
     status: Status
@@ -37,7 +37,7 @@ def read_root():
 
 # post creates something, that's why it needs a status_code
 @app.post("/entries", status_code=201)
-def create_entry(entry: Entry):
+def create_entry(entry: Entry) -> StoredEntry:
     global next_id
     data = entry.model_dump()
     stored_entry = StoredEntry(id=next_id, **data)
@@ -78,7 +78,7 @@ def get_entries(
         ),
         AfterValidator(clean_search),
     ]= None,
-):
+) -> list[StoredEntry]:
      
     term = search or q
     if term:
@@ -97,7 +97,7 @@ def get_entry(entry_id: Annotated[
         title="Entry ID.",
         ge=1,
     ),
-]):
+]) -> StoredEntry | None:
     for entry in entries_list:
         if entry.id == entry_id:
             return entry
