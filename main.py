@@ -1,8 +1,9 @@
 from enum import StrEnum
 
-from fastapi import FastAPI, Path, Query, status
+from fastapi import FastAPI, Path, Query, status, HTTPException
 from pydantic import BaseModel, AfterValidator, Field
 from typing import Annotated
+
 
 
 class Status(StrEnum):
@@ -97,9 +98,11 @@ def get_entry(entry_id: Annotated[
         title="Entry ID.",
         ge=1,
     ),
-]) -> StoredEntry | None:
+]) -> StoredEntry:
     for entry in entries_list:
-        if entry.id == entry_id:
-            return entry
-    # known gap: a missing id returns null with a 200; a real 404 comes withhandling err page 
-    return None  
+        if entry_id == entry.id:
+            return entry 
+    raise HTTPException(
+        status_code=404,
+        detail="404 ERROR ! -> ID not found",
+    )    
