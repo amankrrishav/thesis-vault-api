@@ -14,13 +14,7 @@ Banking                      <- category
         └── HDFCBANK         <- entry: thesis, buy-below price, risks, status
 ```
 
-## Working so far
 
-Entries are kept in memory for now.
-
-- `POST /entries`: add a stock entry (`symbol`, `thesis`, `status`, and optional `risks`, `category_id`, `buy_below`)
-- `GET /entries`: list all entries or search in `symbol` and `thesis` with `?search=`
-- Query and string validation: `search` enforces length (`1` to `100` chars) and uses `AfterValidator` to trim spaces and reject blank strings; `?query-string=` still works as a deprecated alias
 
 ## Planned features
 
