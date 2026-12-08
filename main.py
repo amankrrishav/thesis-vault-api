@@ -5,7 +5,6 @@ from pydantic import BaseModel, AfterValidator, Field
 from typing import Annotated
 
 
-
 class Status(StrEnum):
     watching = "watching"
     researching = "researching"
@@ -52,6 +51,7 @@ def clean_search(value: str) -> str:
     if not value:
         raise ValueError("search cannot be blank")
     return value
+
     
 # get returns 200 by default
 @app.get("/entries")
@@ -106,3 +106,38 @@ def get_entry(entry_id: Annotated[
         status_code=404,
         detail="404 ERROR ! -> ID not found",
     )    
+
+
+@app.put("/entries/{entry_id}")
+def put_entries(entry_id: Annotated[
+    int,
+    Path(
+        title="Entry ID",
+        ge=1)],
+        entry: Entry) -> StoredEntry:
+            for i, stored in enumerate(entries_list):
+                if stored.id == entry_id:
+                    temp_data= StoredEntry(**entry.model_dump(),id=entry_id)
+                    entries_list[i]= temp_data
+                    return temp_data
+            raise HTTPException(
+                status_code=404,
+                detail="ID not found !"
+            )
+
+
+@app.delete("/entries/{entry_id}",status_code = status.HTTP_204_NO_CONTENT)
+def delete_entries(entry_id: Annotated[
+    int,
+    Path(
+        title="Entry ID",
+        ge=1)
+]):
+    for i, stored in enumerate(entries_list):
+        if stored.id == entry_id:
+            entries_list.pop(i)
+            return
+    raise HTTPException(
+        status_code=404,
+        detail="404- Not Found"
+    )
