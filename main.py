@@ -5,6 +5,7 @@ from pydantic import BaseModel, AfterValidator, Field
 from typing import Annotated
 
 
+
 class Status(StrEnum):
     watching = "watching"
     researching = "researching"
@@ -25,8 +26,20 @@ class StoredEntry(Entry):
     id: int
 
 
+class Category(BaseModel):
+    name: Annotated[str, Field(title="Category name",min_length=1,max_length=50)]
+
+class StoredCategory(Category):
+    id: int
+
+    
 next_id = 1
 entries_list: list[StoredEntry] = []
+
+categories_list: list[StoredCategory] =[]
+next_category_id= 1
+
+
 app = FastAPI(title="Thesis Vault API")
 
 
@@ -34,10 +47,23 @@ app = FastAPI(title="Thesis Vault API")
 def read_root():
     return {"message": "Thesis Vault API"}
 
+def check_category(category_id: int | None) -> None:
+    if category_id is None:
+        return
+    for category in categories_list:
+        if category.id == category_id:
+            return
+    raise HTTPException(
+        status_code=422,
+        detail="category_id does not exist",
+    )
 
+    
 # post creates something, that's why it needs a status_code
 @app.post("/entries", status_code=status.HTTP_201_CREATED)
 def create_entry(entry: Entry) -> StoredEntry:
+    check_category(entry.category_id)
+    
     global next_id
     data = entry.model_dump()
     stored_entry = StoredEntry(id=next_id, **data)
@@ -109,21 +135,18 @@ def get_entry(entry_id: Annotated[
 
 
 @app.put("/entries/{entry_id}")
-def put_entries(entry_id: Annotated[
-    int,
-    Path(
-        title="Entry ID",
-        ge=1)],
-        entry: Entry) -> StoredEntry:
-            for i, stored in enumerate(entries_list):
-                if stored.id == entry_id:
-                    temp_data= StoredEntry(**entry.model_dump(),id=entry_id)
-                    entries_list[i]= temp_data
-                    return temp_data
-            raise HTTPException(
-                status_code=404,
-                detail="ID not found !"
-            )
+def put_entries(entry_id: Annotated[int, Path(title="Entry ID",ge=1)],entry: Entry) -> StoredEntry:
+    check_category(entry.category_id)
+    
+    for i, stored in enumerate(entries_list):
+        if stored.id == entry_id:
+            temp_data= StoredEntry(**entry.model_dump(),id=entry_id)
+            entries_list[i]= temp_data
+            return temp_data
+    raise HTTPException(
+    status_code=404,
+    detail="ID not found !"
+    )
 
 
 @app.delete("/entries/{entry_id}",status_code = status.HTTP_204_NO_CONTENT)
@@ -141,3 +164,26 @@ def delete_entries(entry_id: Annotated[
         status_code=404,
         detail="404- Not Found"
     )
+
+
+@app.post("/categories", status_code = status.HTTP_201_CREATED)
+def create_category(category: Category)-> StoredCategory:
+    global next_category_id
+    category_data = category.model_dump()
+    new_category_data = StoredCategory(**category_data, id=next_category_id)
+    categories_list.append(new_category_data)
+    next_category_id+=1
+    return new_category_data
+
+
+@app.get("/categories")
+def get_categories()-> list[StoredCategory]:
+    return categories_list
+            
+            
+@app.get("/categories/{category_id}")
+def get_category_id(category_id: Annotated[int, Path(gt=0)])-> StoredCategory:
+    for category in categories_list:
+        if category_id == category.id:
+            return category
+    raise HTTPException(detail="404 Error",status_code=404)
