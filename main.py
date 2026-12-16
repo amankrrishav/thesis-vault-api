@@ -1,3 +1,4 @@
+
 from enum import StrEnum
 from typing import Annotated
 
@@ -121,7 +122,7 @@ def get_entries(common_search: Annotated[CommonSearch, Depends()]) -> list[Store
     ## search is the new param, so it wins when both are sent
     term = common_search.search or common_search.q
     if term:
-        term = term.lower()
+        term = term.strip().lower()
         return [
             entry for entry in entries_list
             if term in entry.symbol.lower() or term in entry.thesis.lower()
