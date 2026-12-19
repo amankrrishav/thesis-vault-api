@@ -5,6 +5,10 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, HTTPException, Path, Query, status
 from pydantic import AfterValidator, BaseModel, Field
 
+from sqlalchemy import select
+from database import DbDep
+from models import CategoryRow
+
 
 class Status(StrEnum):
     watching = "watching"
@@ -38,7 +42,7 @@ class StoredCategory(Category):
 next_id = 1
 entries_list: list[StoredEntry] = []
 
-next_category_id = 1
+##next_category_id = 1 --isnt needed now (db added)
 categories_list: list[StoredCategory] = []
 
 
@@ -173,27 +177,27 @@ def delete_entries(entry_id: Annotated[int, Path(title="Entry ID", ge=1)]):
     )
 
 
-@app.post("/categories", status_code=status.HTTP_201_CREATED)
-def create_category(category: Category) -> StoredCategory:
-    global next_category_id
-    category_data = category.model_dump()
-    new_category_data = StoredCategory(**category_data, id=next_category_id)
-    categories_list.append(new_category_data)
-    next_category_id += 1
-    return new_category_data
+@app.post("/categories", status_code=status.HTTP_201_CREATED, response_model=StoredCategory)
+def create_category(category: Category, db: DbDep):
+    row = CategoryRow(name=category.name)
+    db.add(row)
+    db.commit()
+## commit expired the row , refresh reloads id and name
+    db.refresh(row)
+    return row
 
 
-@app.get("/categories")
-def get_categories() -> list[StoredCategory]:
-    return categories_list
+@app.get("/categories", response_model=list[StoredCategory])
+def get_categories(db: DbDep):
+    return db.scalars(select(CategoryRow).order_by(CategoryRow.id)).all()
 
 
-@app.get("/categories/{category_id}")
-def get_category_id(category_id: Annotated[int, Path(gt=0)]) -> StoredCategory:
-    for category in categories_list:
-        if category_id == category.id:
-            return category
-    raise HTTPException(
-        status_code=404,
-        detail="404 Error",
-    )
+@app.get("/categories/{category_id}", response_model=StoredCategory)
+def get_category_id(category_id: Annotated[int, Path(gt=0)], db: DbDep):
+    row = db.get(CategoryRow, category_id)
+    if row is None:
+        raise HTTPException(
+            status_code=404,
+            detail="404 Error",
+        )
+    return row
