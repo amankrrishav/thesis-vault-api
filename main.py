@@ -1,13 +1,12 @@
-
 from enum import StrEnum
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Path, Query, status
 from pydantic import AfterValidator, BaseModel, Field
 
-from sqlalchemy import select
+from sqlalchemy import select, or_
 from database import DbDep
-from models import CategoryRow
+from models import CategoryRow, EntryRow
 
 
 class Status(StrEnum):
@@ -38,14 +37,6 @@ class StoredCategory(Category):
     id: int
 
 
-## in-memory storage, replaced by Postgres tables in Stage 3
-next_id = 1
-entries_list: list[StoredEntry] = []
-
-##next_category_id = 1 --isnt needed now (db added)
-categories_list: list[StoredCategory] = []
-
-
 app = FastAPI(title="Thesis Vault API")
 
 
@@ -55,29 +46,23 @@ def read_root():
 
 
 ## a missing category is 422: valid JSON, but the reference points nowhere
-def check_category(category_id: int | None) -> None:
-    if category_id is None:
-        return
-    for category in categories_list:
-        if category.id == category_id:
-            return
-    raise HTTPException(
-        status_code=422,
-        detail="category_id does not exist",
-    )
+def check_category(category_id: int | None, db: DbDep) -> None:
+    if category_id is not None and db.get(CategoryRow, category_id) is None:
+        raise HTTPException(
+            status_code=422,
+            detail="category_id does not exist",
+        )
 
 
 ## post creates something, that's why it needs a status_code
-@app.post("/entries", status_code=status.HTTP_201_CREATED)
-def create_entry(entry: Entry) -> StoredEntry:
-    check_category(entry.category_id)
-
-    global next_id
-    data = entry.model_dump()
-    stored_entry = StoredEntry(id=next_id, **data)
-    entries_list.append(stored_entry)
-    next_id += 1
-    return stored_entry
+@app.post("/entries", status_code=status.HTTP_201_CREATED, response_model=StoredEntry)
+def create_entry(entry: Entry, db: DbDep):
+    check_category(entry.category_id, db)
+    row = EntryRow(**entry.model_dump(mode="json"))
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
 
 
 ## a blank search raises ValueError, which becomes a 422
@@ -121,24 +106,27 @@ class CommonSearch:
 
 
 ## get returns 200 by default
-@app.get("/entries")
-def get_entries(common_search: Annotated[CommonSearch, Depends()]) -> list[StoredEntry]:
+## icontains is case insensitive
+@app.get("/entries", response_model=list[StoredEntry])
+def get_entries(common_search: Annotated[CommonSearch, Depends()], db: DbDep):
     ## search is the new param, so it wins when both are sent
     term = common_search.search or common_search.q
+    query = select(EntryRow).order_by(EntryRow.id)
     if term:
-        term = term.strip().lower()
-        return [
-            entry for entry in entries_list
-            if term in entry.symbol.lower() or term in entry.thesis.lower()
-        ]
-    return entries_list
+        query = query.where(
+            or_(
+                EntryRow.symbol.icontains(term, autoescape=True),
+                EntryRow.thesis.icontains(term, autoescape=True),
+            )
+        )
+    return db.scalars(query).all()
 
 
-@app.get("/entries/{entry_id}")
-def get_entry(entry_id: Annotated[int, Path(title="Entry ID", ge=1)]) -> StoredEntry:
-    for entry in entries_list:
-        if entry_id == entry.id:
-            return entry
+@app.get("/entries/{entry_id}", response_model=StoredEntry)
+def get_entry(entry_id: Annotated[int, Path(title="Entry ID", ge=1)], db: DbDep):
+    row = db.get(EntryRow, entry_id)
+    if row is not None:
+        return row
     raise HTTPException(
         status_code=404,
         detail="404 ERROR ! -> ID not found",
@@ -146,35 +134,39 @@ def get_entry(entry_id: Annotated[int, Path(title="Entry ID", ge=1)]) -> StoredE
 
 
 ## put replaces the whole entry and keeps the same id
-@app.put("/entries/{entry_id}")
+@app.put("/entries/{entry_id}", response_model=StoredEntry)
 def put_entries(
     entry_id: Annotated[int, Path(title="Entry ID", ge=1)],
     entry: Entry,
-) -> StoredEntry:
-    check_category(entry.category_id)
-
-    for i, stored in enumerate(entries_list):
-        if stored.id == entry_id:
-            temp_data = StoredEntry(**entry.model_dump(), id=entry_id)
-            entries_list[i] = temp_data
-            return temp_data
-    raise HTTPException(
-        status_code=404,
-        detail="ID not found !",
-    )
+    db: DbDep,
+):
+    check_category(entry.category_id, db)
+    
+    row = db.get(EntryRow, entry_id)
+    if row is None:
+        raise HTTPException(
+            status_code=404,
+            detail="ID not found !",
+        )
+    
+    for key,value in entry.model_dump(mode="json").items():
+        setattr(row, key, value)
+    db.commit()
+    db.refresh(row)
+    return row
 
 
 ## 204 has no body, so the function returns nothing
 @app.delete("/entries/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_entries(entry_id: Annotated[int, Path(title="Entry ID", ge=1)]):
-    for i, stored in enumerate(entries_list):
-        if stored.id == entry_id:
-            entries_list.pop(i)
-            return
-    raise HTTPException(
-        status_code=404,
-        detail="404- Not Found",
-    )
+def delete_entries(entry_id: Annotated[int, Path(title="Entry ID", ge=1)], db: DbDep):
+    row = db.get(EntryRow, entry_id)
+    if row is None:
+        raise HTTPException(
+            status_code=404,
+            detail="404- Not Found",
+        )
+    db.delete(row)
+    db.commit()
 
 
 @app.post("/categories", status_code=status.HTTP_201_CREATED, response_model=StoredCategory)
@@ -182,7 +174,7 @@ def create_category(category: Category, db: DbDep):
     row = CategoryRow(name=category.name)
     db.add(row)
     db.commit()
-## commit expired the row , refresh reloads id and name
+    ## commit expired the row, refresh reloads id and name
     db.refresh(row)
     return row
 
