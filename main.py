@@ -6,7 +6,10 @@ from pydantic import AfterValidator, BaseModel, Field
 
 from sqlalchemy import select, or_
 from database import DbDep
-from models import CategoryRow, EntryRow
+from models import CategoryRow, EntryRow, UserRow
+
+from sqlalchemy.exc import IntegrityError
+from pwdlib import PasswordHash
 
 
 class Status(StrEnum):
@@ -24,7 +27,6 @@ class Entry(BaseModel):
     buy_below: Annotated[float | None, Field(default=None, description="The price must be greater than 0.", gt=0)]
     status: Status
 
-
 class StoredEntry(Entry):
     id: int
 
@@ -32,9 +34,19 @@ class StoredEntry(Entry):
 class Category(BaseModel):
     name: Annotated[str, Field(title="Category name", min_length=1, max_length=50)]
 
-
 class StoredCategory(Category):
     id: int
+
+
+class SignupInput(BaseModel):
+    email: Annotated[str, Field(min_length=3, max_length=256)]
+    password: Annotated[str, Field(min_length=8, max_length=128)]
+
+class SignupOutput(BaseModel):
+    id: int
+    email: str
+
+password_hash = PasswordHash.recommended()
 
 
 app = FastAPI(title="Thesis Vault API")
@@ -192,4 +204,29 @@ def get_category_id(category_id: Annotated[int, Path(gt=0)], db: DbDep):
             status_code=404,
             detail="404 Error",
         )
+    return row
+
+
+def normalise_email(email: str)-> str:
+    return email.strip().lower()
+
+
+@app.post("/signup", status_code=status.HTTP_201_CREATED, response_model=SignupOutput)
+def signup(user: SignupInput, db: DbDep):
+    row = UserRow(
+        email = normalise_email(user.email),
+        hashed_password = password_hash.hash(user.password)
+    )
+    db.add(row)
+    try:
+        db.commit()
+    ## integrity check
+    except IntegrityError:
+    ## failed commit && session open will break session, so undo first
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="email already exists in our Systems."
+        )
+    db.refresh(row)
     return row
