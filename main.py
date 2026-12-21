@@ -5,11 +5,25 @@ from fastapi import Depends, FastAPI, HTTPException, Path, Query, status
 from pydantic import AfterValidator, BaseModel, Field
 
 from sqlalchemy import select, or_
+from starlette.status import HTTP_201_CREATED
 from database import DbDep
 from models import CategoryRow, EntryRow, UserRow
 
 from sqlalchemy.exc import IntegrityError
 from pwdlib import PasswordHash
+
+import os
+from datetime import datetime, timezone, timedelta
+import jwt
+from fastapi.security import OAuth2PasswordRequestForm
+
+##comes from server
+SECRET_KEY = os.environ["SECRET_KEY"]
+
+
+class TokenOutput(BaseModel):
+    access_token: str
+    token_type: str
 
 
 class Status(StrEnum):
@@ -207,7 +221,7 @@ def get_category_id(category_id: Annotated[int, Path(gt=0)], db: DbDep):
     return row
 
 
-def normalise_email(email: str)-> str:
+def normalise_email(email: str) -> str:
     return email.strip().lower()
 
 
@@ -230,3 +244,21 @@ def signup(user: SignupInput, db: DbDep):
         )
     db.refresh(row)
     return row
+
+##login creates nothing so 200 OK
+@app.post("/login")
+def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DbDep):
+    email = normalise_email(form.username)
+    row = db.scalars(select(UserRow).where(UserRow.email == email)).first()
+    if row is not None and password_hash.verify(form.password, row.hashed_password): ##made this more cleaner than using same raise 2 times
+        return email
+    raise HTTPException(
+        status_code=401,
+        detail="Wrong email or password !",
+        headers={"WWW-Authenticate": "Bearer"},
+    )  
+        
+        
+        
+    
+    
