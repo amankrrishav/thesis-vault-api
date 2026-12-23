@@ -15,6 +15,7 @@ import os
 from datetime import datetime, timezone, timedelta
 import jwt
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
+from jwt.exceptions import InvalidTokenError
 
 
 
@@ -67,7 +68,8 @@ class TokenOutput(BaseModel):
     access_token: str
     token_type: str
 
-
+#tokenUrl is path of route that gives out tokens.
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
 
 app = FastAPI(title="Thesis Vault API")
@@ -252,6 +254,7 @@ def signup(user: SignupInput, db: DbDep):
     db.refresh(row)
     return row
 
+
 ##login creates nothing so 200 OK
 @app.post("/login", response_model=TokenOutput)
 def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DbDep):
@@ -268,3 +271,30 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DbDep):
         detail="Wrong email or password !",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+
+def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbDep): ## here oauth2_scheme rejects the missing token    
+    try:
+        check_token=jwt.decode(token,SECRET_KEY, algorithms=["HS256"])
+        check_token_data_in_db = db.get(UserRow,int(check_token["sub"]))
+        if check_token_data_in_db is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Couldn't validate Credentials.",
+                headers={"WWW-Authenticate": "Bearer"}
+            )
+        return check_token_data_in_db    
+    except InvalidTokenError:
+        raise HTTPException(
+            status_code = 401,
+            detail="Couldn't validate Credentials.",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
+
+CurrentUser = Annotated[str,Depends(get_current_user)]
+
+
+@app.get("/me", response_model=SignupOutput)
+def get_user(user: CurrentUser):
+    return user
