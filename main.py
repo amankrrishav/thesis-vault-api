@@ -5,7 +5,6 @@ from fastapi import Depends, FastAPI, HTTPException, Path, Query, status
 from pydantic import AfterValidator, BaseModel, Field
 
 from sqlalchemy import select, or_
-from starlette.status import HTTP_201_CREATED
 from database import DbDep
 from models import CategoryRow, EntryRow, UserRow
 
@@ -15,15 +14,9 @@ from pwdlib import PasswordHash
 import os
 from datetime import datetime, timezone, timedelta
 import jwt
-from fastapi.security import OAuth2PasswordRequestForm
-
-##comes from server
-SECRET_KEY = os.environ["SECRET_KEY"]
+from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
 
 
-class TokenOutput(BaseModel):
-    access_token: str
-    token_type: str
 
 
 class Status(StrEnum):
@@ -31,6 +24,7 @@ class Status(StrEnum):
     researching = "researching"
     bought = "bought"
     avoided = "avoided"
+
 
 
 class Entry(BaseModel):
@@ -45,11 +39,13 @@ class StoredEntry(Entry):
     id: int
 
 
+
 class Category(BaseModel):
     name: Annotated[str, Field(title="Category name", min_length=1, max_length=50)]
 
 class StoredCategory(Category):
     id: int
+
 
 
 class SignupInput(BaseModel):
@@ -61,6 +57,17 @@ class SignupOutput(BaseModel):
     email: str
 
 password_hash = PasswordHash.recommended()
+
+
+
+##comes from server
+SECRET_KEY = os.environ["SECRET_KEY"]
+
+class TokenOutput(BaseModel):
+    access_token: str
+    token_type: str
+
+
 
 
 app = FastAPI(title="Thesis Vault API")
@@ -246,19 +253,18 @@ def signup(user: SignupInput, db: DbDep):
     return row
 
 ##login creates nothing so 200 OK
-@app.post("/login")
+@app.post("/login", response_model=TokenOutput)
 def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DbDep):
     email = normalise_email(form.username)
     row = db.scalars(select(UserRow).where(UserRow.email == email)).first()
     if row is not None and password_hash.verify(form.password, row.hashed_password): ##made this more cleaner than using same raise 2 times
-        return email
+        auth_pass = jwt.encode({"sub": str(row.id), "exp": datetime.now(timezone.utc) + timedelta(hours=.5)},        
+            SECRET_KEY,
+            algorithm="HS256"
+        )
+        return TokenOutput(access_token=auth_pass, token_type="bearer")
     raise HTTPException(
         status_code=401,
         detail="Wrong email or password !",
         headers={"WWW-Authenticate": "Bearer"},
-    )  
-        
-        
-        
-    
-    
+    )
