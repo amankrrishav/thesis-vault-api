@@ -32,7 +32,7 @@ Neoclouds          <- category
 | POST, GET | `/entries` | Yes |
 | GET, PUT, DELETE | `/entries/{entry_id}` | Yes |
 | POST | `/categories` | Yes |
-| GET | `/categories`, `/categories/{category_id}` | No |
+| GET | `/categories`, `/categories/{category_id}` | Yes |
 
 
 ## Tech stack
