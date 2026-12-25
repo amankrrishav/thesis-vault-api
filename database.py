@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from config import settings
 
-## echo = True is fine until auth added 
+
 engine = create_engine(settings.database_url, echo=False)
 
 def get_db():

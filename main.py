@@ -240,12 +240,12 @@ def create_category(category: Category, db: DbDep, user:CurrentUser):
 
 
 @app.get("/categories", response_model=list[StoredCategory])
-def get_categories(db: DbDep):
+def get_categories(db: DbDep, user: CurrentUser):
     return db.scalars(select(CategoryRow).order_by(CategoryRow.id)).all()
 
 
 @app.get("/categories/{category_id}", response_model=StoredCategory)
-def get_category_id(category_id: Annotated[int, Path(gt=0)], db: DbDep):
+def get_category_id(category_id: Annotated[int, Path(gt=0)], db: DbDep, user: CurrentUser):
     row = db.get(CategoryRow, category_id)
     if row is None:
         raise HTTPException(
