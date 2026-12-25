@@ -21,6 +21,7 @@ class CategoryRow(Base):
 
 class EntryRow(Base):
     __tablename__ = "entries"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     id: Mapped[int] = mapped_column(primary_key=True)
     symbol: Mapped[str] = mapped_column(Text)
     thesis: Mapped[str] = mapped_column(Text)

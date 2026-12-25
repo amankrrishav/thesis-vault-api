@@ -72,12 +72,37 @@ class TokenOutput(BaseModel):
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
 
+
+
 app = FastAPI(title="Thesis Vault API")
+
+
 
 
 @app.get("/")
 def read_root():
     return {"message": "Thesis Vault API"}
+
+
+def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbDep): ## here oauth2_scheme rejects the missing token    
+    try:
+        check_token=jwt.decode(token,SECRET_KEY, algorithms=["HS256"])
+        check_token_data_in_db = db.get(UserRow,int(check_token["sub"]))
+        if check_token_data_in_db is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Couldn't validate Credentials.",
+                headers={"WWW-Authenticate": "Bearer"}
+            )
+        return check_token_data_in_db    
+    except InvalidTokenError:
+        raise HTTPException(
+            status_code = 401,
+            detail="Couldn't validate Credentials.",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
+CurrentUser = Annotated[UserRow, Depends(get_current_user)] ## needs a class-type instead of str so that this cause parse-err in other methods
 
 
 ## a missing category is 422: valid JSON, but the reference points nowhere
@@ -91,9 +116,9 @@ def check_category(category_id: int | None, db: DbDep) -> None:
 
 ## post creates something, that's why it needs a status_code
 @app.post("/entries", status_code=status.HTTP_201_CREATED, response_model=StoredEntry)
-def create_entry(entry: Entry, db: DbDep):
+def create_entry(entry: Entry, db: DbDep, user: CurrentUser):
     check_category(entry.category_id, db)
-    row = EntryRow(**entry.model_dump(mode="json"))
+    row = EntryRow(**entry.model_dump(mode="json"), user_id = user.id) ##server side filled data
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -143,10 +168,10 @@ class CommonSearch:
 ## get returns 200 by default
 ## icontains is case insensitive
 @app.get("/entries", response_model=list[StoredEntry])
-def get_entries(common_search: Annotated[CommonSearch, Depends()], db: DbDep):
+def get_entries(common_search: Annotated[CommonSearch, Depends()], db: DbDep, user: CurrentUser):
     ## search is the new param, so it wins when both are sent
     term = common_search.search or common_search.q
-    query = select(EntryRow).order_by(EntryRow.id)
+    query = select(EntryRow).where(EntryRow.user_id == user.id).order_by(EntryRow.id)
     if term:
         query = query.where(
             or_(
@@ -158,15 +183,15 @@ def get_entries(common_search: Annotated[CommonSearch, Depends()], db: DbDep):
 
 
 @app.get("/entries/{entry_id}", response_model=StoredEntry)
-def get_entry(entry_id: Annotated[int, Path(title="Entry ID", ge=1)], db: DbDep):
+def get_entry(entry_id: Annotated[int, Path(title="Entry ID", ge=1)], db: DbDep, user: CurrentUser):
     row = db.get(EntryRow, entry_id)
-    if row is not None:
-        return row
-    raise HTTPException(
-        status_code=404,
-        detail="404 ERROR ! -> ID not found",
-    )
-
+    if row is None or row.user_id != user.id:
+        raise HTTPException(
+            status_code=404,
+            detail="404 ERROR ! -> ID not found",
+        )
+    return row  
+        
 
 ## put replaces the whole entry and keeps the same id
 @app.put("/entries/{entry_id}", response_model=StoredEntry)
@@ -174,11 +199,12 @@ def put_entries(
     entry_id: Annotated[int, Path(title="Entry ID", ge=1)],
     entry: Entry,
     db: DbDep,
+    user: CurrentUser
 ):
     check_category(entry.category_id, db)
     
     row = db.get(EntryRow, entry_id)
-    if row is None:
+    if row is None or row.user_id != user.id:
         raise HTTPException(
             status_code=404,
             detail="ID not found !",
@@ -193,9 +219,9 @@ def put_entries(
 
 ## 204 has no body, so the function returns nothing
 @app.delete("/entries/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_entries(entry_id: Annotated[int, Path(title="Entry ID", ge=1)], db: DbDep):
+def delete_entries(entry_id: Annotated[int, Path(title="Entry ID", ge=1)], db: DbDep, user: CurrentUser):
     row = db.get(EntryRow, entry_id)
-    if row is None:
+    if row is None or row.user_id != user.id:
         raise HTTPException(
             status_code=404,
             detail="404- Not Found",
@@ -271,28 +297,6 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DbDep):
         detail="Wrong email or password !",
         headers={"WWW-Authenticate": "Bearer"},
     )
-
-
-def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbDep): ## here oauth2_scheme rejects the missing token    
-    try:
-        check_token=jwt.decode(token,SECRET_KEY, algorithms=["HS256"])
-        check_token_data_in_db = db.get(UserRow,int(check_token["sub"]))
-        if check_token_data_in_db is None:
-            raise HTTPException(
-                status_code=401,
-                detail="Couldn't validate Credentials.",
-                headers={"WWW-Authenticate": "Bearer"}
-            )
-        return check_token_data_in_db    
-    except InvalidTokenError:
-        raise HTTPException(
-            status_code = 401,
-            detail="Couldn't validate Credentials.",
-            headers={"WWW-Authenticate": "Bearer"}
-        )
-
-
-CurrentUser = Annotated[str,Depends(get_current_user)]
 
 
 @app.get("/me", response_model=SignupOutput)

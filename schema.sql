@@ -19,6 +19,7 @@ CREATE TABLE categories (
 
 
 CREATE TABLE entries (
+    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE, -- deletes whole entries when a user is deleted
     id SERIAL PRIMARY KEY,
     symbol TEXT NOT NULL,
     thesis TEXT NOT NULL,
