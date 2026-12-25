@@ -230,7 +230,7 @@ def delete_entries(entry_id: Annotated[int, Path(title="Entry ID", ge=1)], db: D
 
 
 @app.post("/categories", status_code=status.HTTP_201_CREATED, response_model=StoredCategory)
-def create_category(category: Category, db: DbDep):
+def create_category(category: Category, db: DbDep, user:CurrentUser):
     row = CategoryRow(name=category.name)
     db.add(row)
     db.commit()
