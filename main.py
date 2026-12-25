@@ -11,13 +11,12 @@ from models import CategoryRow, EntryRow, UserRow
 from sqlalchemy.exc import IntegrityError
 from pwdlib import PasswordHash
 
-import os
 from datetime import datetime, timezone, timedelta
 import jwt
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
 
-
+from config import settings
 
 
 class Status(StrEnum):
@@ -62,7 +61,7 @@ password_hash = PasswordHash.recommended()
 
 
 ##comes from server
-SECRET_KEY = os.environ["SECRET_KEY"]
+SECRET_KEY = settings.secret_key
 
 class TokenOutput(BaseModel):
     access_token: str
@@ -102,7 +101,7 @@ def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbDep): 
             headers={"WWW-Authenticate": "Bearer"}
         )
 
-CurrentUser = Annotated[UserRow, Depends(get_current_user)] ## needs a class-type instead of str so that this cause parse-err in other methods
+CurrentUser = Annotated[UserRow, Depends(get_current_user)] ## needs a class-type instead of str so that this do-not cause parse-err in other methods
 
 
 ## a missing category is 422: valid JSON, but the reference points nowhere
